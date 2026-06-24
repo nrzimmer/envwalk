@@ -32,6 +32,12 @@ make ubuntu
 sudo dpkg -i ../envwalk_*.deb
 ```
 
+**Fedora:**
+
+```sh
+make fedora-install
+```
+
 ## Shell setup
 
 Add to `~/.zshrc`:
@@ -77,12 +83,14 @@ On every command, envwalk traverses from the current directory up to the root, l
 ```sh
 make               # debug build
 make release       # optimized build
-make test          # run tests (131 tests across dotenv, path, config, cli, hooks)
-make clean         # remove build artifacts
-make arch          # build Arch Linux package
-make arch-install  # build and install Arch Linux package
-make ubuntu        # build Ubuntu/Debian package
-make package       # build both packages
+make test            # run tests (214 tests across dotenv, path, config, cli, hooks)
+make clean           # remove build artifacts
+make arch            # build Arch Linux package
+make arch-install    # build and install Arch Linux package
+make ubuntu          # build Ubuntu/Debian package
+make fedora          # build Fedora RPM package
+make fedora-install  # build and install Fedora RPM package
+make package         # build all three packages
 ```
 
 ### Releasing
