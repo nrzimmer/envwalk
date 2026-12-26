@@ -83,7 +83,7 @@ On every command, envwalk traverses from the current directory up to the root, l
 ```sh
 make               # debug build
 make release       # optimized build
-make test            # run tests (214 tests across dotenv, path, config, cli, hooks)
+make test            # run tests (228 tests across dotenv, path, config, cli, hooks)
 make clean           # remove build artifacts
 make arch            # build Arch Linux package
 make arch-install    # build and install Arch Linux package

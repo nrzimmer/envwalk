@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 
 #include <string.h>
 #include <stdlib.h>
@@ -324,6 +325,34 @@ static void test_hook_zsh_output_contains_envwalk(void)
     free(home);
 }
 
+// Called by name, argv[0] has no directory: the hook must still get the real path.
+static void test_hook_called_through_path_uses_full_path(const char *shell)
+{
+    char *home = integration_setup("");
+    char *bin = realpath(envwalk_bin, NULL);
+    ASSERT(bin != NULL);
+    char *slash = strrchr(bin, '/');
+    ASSERT(slash != NULL);
+
+    char cmd[8192];
+    snprintf(cmd, sizeof(cmd), "cd /tmp && HOME='%s' PATH='%.*s':\"$PATH\" '%s' hook %s 2>&1",
+             home, (int) (slash - bin), bin, slash + 1, shell);
+    char out[8192] = {0};
+    FILE *f = popen(cmd, "r");
+    ASSERT(f != NULL);
+    fread(out, 1, sizeof(out) - 1, f);
+    ASSERT(pclose(f) == 0);
+
+    char expected[4200];
+    snprintf(expected, sizeof(expected), "$(%s)", bin);
+    ASSERT(strstr(out, expected) != NULL);
+    snprintf(expected, sizeof(expected), "$(%s cd ", bin);
+    ASSERT(strstr(out, expected) != NULL);
+    ASSERT(strstr(out, "WARNING") == NULL);
+    free(bin);
+    free(home);
+}
+
 void run_integration_tests(void)
 {
     const char *bin = getenv("ENVWALK_BIN");
@@ -361,4 +390,8 @@ void run_integration_tests(void)
     test_hook_unknown_shell_exit_nonzero();
     SUITE("hook zsh output contains envwalk");
     test_hook_zsh_output_contains_envwalk();
+    SUITE("hook zsh by name uses full path");
+    test_hook_called_through_path_uses_full_path("zsh");
+    SUITE("hook bash by name uses full path");
+    test_hook_called_through_path_uses_full_path("bash");
 }

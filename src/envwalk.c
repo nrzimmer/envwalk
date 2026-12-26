@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #define _XOPEN_SOURCE 700
 
+#include <limits.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -144,6 +145,16 @@ int hook(const Path bin, const String_View str) {
     }
 }
 
+// Path of the running executable. argv[0] is not enough: when envwalk is found through
+// $PATH it is just "envwalk", which would be resolved against the current directory.
+static char *get_exe_path(const char *argv0) {
+    char buf[PATH_MAX];
+    const ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf));
+    if (len > 0 && (size_t) len < sizeof(buf))
+        return strndup(buf, len);
+    return strdup(argv0);
+}
+
 int main(const int argc, const char **argv) {
     setup_handler();
     Defer(Params) *params = parse_params(argc, argv);
@@ -175,7 +186,8 @@ int main(const int argc, const char **argv) {
             rc = chpwd(params->path);
             break;
         case HOOK: {
-            Defer(Path) bin = path_from_cstr(argv[0]);
+            Defer(char) *exe = get_exe_path(argv[0]);
+            Defer(Path) bin = path_from_cstr(exe);
             rc = hook(bin, params->text);
             break;
         }
