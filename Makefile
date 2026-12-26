@@ -93,26 +93,18 @@ clean:
 
 -include $(OBJS:.o=.d)
 
+# The Arch and Fedora packages are built from a tarball of the working tree
+# $(1): output file, $(2): version
+source_tarball = tar --transform 's,^,$(TARGET)-$(2)/,' -czf $(1) Makefile src
+
 ARCH_DIR = packaging/arch
-ARCH_STAGE = \
-	src/cli.c src/cli.h \
-	src/config.c src/config.h \
-	src/dotenv.c src/dotenv.h \
-	src/path.c src/path.h \
-	src/string_utils.c src/string_utils.h \
-	src/state.c src/state.h \
-	src/envwalk.c \
-	src/stack_trace.c src/stack_trace.h \
-	src/third-party/nob.h \
-	Makefile \
-	src/hooks/hook.zsh \
-	src/hooks/hook.bash
+ARCH_VER = $(shell sed -n 's/^pkgver=//p' $(ARCH_DIR)/PKGBUILD)
+ARCH_TARBALL = $(ARCH_DIR)/$(TARGET)-$(ARCH_VER).tar.gz
 
 arch:
-	cp $(ARCH_STAGE) $(ARCH_DIR)/
-	cd $(ARCH_DIR); \
-	makepkg $(if $(INSTALL),-si,-f); status=$$?; \
-	rm -f $(notdir $(ARCH_STAGE)); \
+	$(call source_tarball,$(ARCH_TARBALL),$(ARCH_VER))
+	cd $(ARCH_DIR); makepkg $(if $(INSTALL),-si,-f); status=$$?; \
+	rm -f $(notdir $(ARCH_TARBALL)); \
 	exit $$status
 
 arch-install: INSTALL=1
@@ -124,15 +116,12 @@ ubuntu:
 	rm -f debian
 
 FEDORA_DIR = packaging/fedora
-FEDORA_VER = 0.3
+FEDORA_VER = $(shell sed -n 's/^Version: *//p' $(FEDORA_DIR)/$(TARGET).spec)
 
 fedora:
 	rm -rf $(FEDORA_DIR)/build
 	mkdir -p $(FEDORA_DIR)/build/SOURCES
-	tar --exclude='src/main.rs' \
-	  --transform 's,^,$(TARGET)-$(FEDORA_VER)/,' \
-	  -czf $(FEDORA_DIR)/build/SOURCES/$(TARGET)-$(FEDORA_VER).tar.gz \
-	  Makefile src
+	$(call source_tarball,$(FEDORA_DIR)/build/SOURCES/$(TARGET)-$(FEDORA_VER).tar.gz,$(FEDORA_VER))
 	rpmbuild --define '_topdir $(CURDIR)/$(FEDORA_DIR)/build' \
 	  -bb $(FEDORA_DIR)/$(TARGET).spec
 	$(if $(INSTALL),sudo rpm -Uvh --force \

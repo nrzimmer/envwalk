@@ -102,11 +102,7 @@ make package         # build all three packages
 
 ### Releasing
 
-Use the release script to bump the version. It updates `packaging/arch/PKGBUILD` (version and SHA256 checksums), `packaging/arch/CHANGELOG`, and `packaging/ubuntu/changelog`, then commits, tags, pushes, and creates a GitHub release.
-
-> **Note:** the SHA256 checksums in `PKGBUILD` must be kept in sync with the source files. The release script handles this automatically — do not update them manually.
->
-> **Before running `make arch`, `make arch-install`, or `make package` after modifying any source files**, run `scripts/release.sh --preview <type>` first to regenerate the SHA256 checksums in `packaging/arch/PKGBUILD`. Without this step, `makepkg` will reject the build due to checksum mismatch.
+Use the release script to bump the version. It updates the version and changelog of the Arch, Ubuntu and Fedora packages, then commits, tags, pushes, and creates a GitHub release.
 
 ```sh
 scripts/release.sh <major|minor|fix>   # bump version, commit, tag, push

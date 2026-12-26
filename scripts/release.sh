@@ -5,6 +5,8 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKGBUILD="$REPO_ROOT/packaging/arch/PKGBUILD"
 ARCH_CHANGELOG="$REPO_ROOT/packaging/arch/CHANGELOG"
 UBUNTU_CHANGELOG="$REPO_ROOT/packaging/ubuntu/changelog"
+FEDORA_SPEC="$REPO_ROOT/packaging/fedora/envwalk.spec"
+FILES=(packaging/arch/PKGBUILD packaging/arch/CHANGELOG packaging/ubuntu/changelog packaging/fedora/envwalk.spec)
 
 trap 'make clean -C "$REPO_ROOT" 2>/dev/null' EXIT
 
@@ -65,46 +67,8 @@ echo "Bumping $CUR_VER-$CUR_REL → $NEW_VER-$NEW_REL ($BUMP)"
 sed -i "s/^pkgver=.*/pkgver=$NEW_VER/" "$PKGBUILD"
 sed -i "s/^pkgrel=.*/pkgrel=$NEW_REL/" "$PKGBUILD"
 
-# --- Recompute sha256sums if source=() has entries ---
-# Source entries are basenames; search for the actual file under known dirs.
-find_source_file() {
-  local name="$1"
-  local search_dirs=("." "src" "src/hooks" "src/third-party")
-  for dir in "${search_dirs[@]}"; do
-    if [ -f "$REPO_ROOT/$dir/$name" ]; then
-      echo "$REPO_ROOT/$dir/$name"
-      return 0
-    fi
-  done
-  echo "Error: cannot find source file '$name' in repo" >&2
-  exit 1
-}
-
-mapfile -t SRC_NAMES < <(
-  awk '/^source=\(\)/{next} /^source=\(/{p=1;next} p&&/^\)/{exit} p{print}' "$PKGBUILD" \
-    | tr -s ' \t' '\n' | tr -d '"' | grep -v '^$'
-)
-
-if [ "${#SRC_NAMES[@]}" -gt 0 ]; then
-  NEW_SUMS=()
-  for name in "${SRC_NAMES[@]}"; do
-    filepath="$(find_source_file "$name")"
-    NEW_SUMS+=("$(sha256sum "$filepath" | awk '{print $1}')")
-  done
-
-  {
-    printf 'sha256sums=(\n'
-    for sum in "${NEW_SUMS[@]}"; do printf "  '%s'\n" "$sum"; done
-    printf ')\n'
-  } > /tmp/envwalk_shasums
-
-  awk '
-    /^sha256sums=\(/ { skip=1 }
-    skip && /^\)/ { skip=0; system("cat /tmp/envwalk_shasums"); next }
-    !skip { print }
-  ' "$PKGBUILD" > /tmp/envwalk_PKGBUILD.new
-  mv /tmp/envwalk_PKGBUILD.new "$PKGBUILD"
-fi
+# --- Update Fedora spec version lines ---
+sed -i "s/^\(Version: *\).*/\1$NEW_VER/; s/^\(Release: *\).*/\1$NEW_REL%{?dist}/" "$FEDORA_SPEC"
 
 # --- Build change list from git commits since last tag ---
 LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
@@ -140,20 +104,30 @@ $CHANGES
 printf '%s' "$NEW_UBUNTU_ENTRY" | cat - "$UBUNTU_CHANGELOG" > /tmp/envwalk_ubuntu_changelog.new
 mv /tmp/envwalk_ubuntu_changelog.new "$UBUNTU_CHANGELOG"
 
+# --- Prepend entry to the Fedora spec changelog ---
+{
+  sed '/^%changelog$/q' "$FEDORA_SPEC"
+  echo "* $(LC_ALL=C date '+%a %b %d %Y') Natanael Rodrigo Zimmer <nrzimmer@gmail.com> - $NEW_VER-$NEW_REL"
+  echo "$CHANGES" | sed 's/^  \* /- /; s/%/%%/g'
+  echo ""
+  sed '1,/^%changelog$/d' "$FEDORA_SPEC"
+} > /tmp/envwalk_spec.new
+mv /tmp/envwalk_spec.new "$FEDORA_SPEC"
+
 # --- Show diff ---
 echo ""
-GIT_PAGER=cat git diff -- packaging/arch/PKGBUILD packaging/arch/CHANGELOG packaging/ubuntu/changelog
+GIT_PAGER=cat git diff -- "${FILES[@]}"
 
 # --- Commit, tag, push ---
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "Dry run — reverting changes."
-  git checkout -- packaging/arch/PKGBUILD packaging/arch/CHANGELOG packaging/ubuntu/changelog
+  git checkout -- "${FILES[@]}"
 elif [ "$PREVIEW" -eq 1 ]; then
   echo "Preview — changes kept, nothing committed."
 else
   read -r -p "Commit and push v$NEW_VER-$NEW_REL? [y/N] " CONFIRM
-  [[ "$CONFIRM" =~ ^[Yy]$ ]] || { echo "Aborted."; git checkout -- packaging/arch/PKGBUILD packaging/arch/CHANGELOG packaging/ubuntu/changelog; exit 1; }
-  git add packaging/arch/PKGBUILD packaging/arch/CHANGELOG packaging/ubuntu/changelog
+  [[ "$CONFIRM" =~ ^[Yy]$ ]] || { echo "Aborted."; git checkout -- "${FILES[@]}"; exit 1; }
+  git add "${FILES[@]}"
   git commit -m "release version $NEW_VER-$NEW_REL"
   git tag "v$NEW_VER-$NEW_REL"
   git push

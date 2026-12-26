@@ -9,8 +9,4 @@ envwalk
 *.buildinfo
 *.rpm
 packaging/fedora/build/
-
-
-# Added by cargo
-
-/target
+packaging/arch/*.tar.gz

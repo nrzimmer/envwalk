@@ -6,58 +6,24 @@ arch=('x86_64')
 license=('MIT')
 changelog='CHANGELOG'
 
-source=(
-  "cli.c"
-  "cli.h"
-  "config.c"
-  "config.h"
-  "dotenv.c"
-  "dotenv.h"
-  "path.c"
-  "path.h"
-  "types.c"
-  "types.h"
-  "envwalk.c"
-  "stack_trace.c"
-  "stack_trace.h"
-  "test.c"
-  "nob.h"
-  "Makefile"
-  "hook.zsh"
-  "hook.bash"
-)
-
-sha256sums=(
-  '0c185c417378095b48ff53955f19d67f070d17fbb19a961a6ba5d0ed612fd3c1'
-  '1543f054d1753824962eb2452394cf16d4fe6d5de5be9811d1880ccf53f07bfc'
-  'c9288fd214cbe80b4cdd9ef2fa9d7eef712e9fe8e730987003c03a29847360ff'
-  '2ba577db42234483e56ab6ff5fb80d7a1214890567516328d8adbe9ae2e7925b'
-  '4fde04a24ce2c8c41cda38b36c35fb13107359378bfedd03d060fd7f0489728f'
-  '04eeb3440837d74d4c13bec86ddf891b7ca4055b2b7f00ccd881b600abe0dc2b'
-  'a0af7cd767ee0020c976cce6819cdd0d965b2bf8f950762cf7031f946e180127'
-  '611462291d2ed3d7dad1cff850555a9a07839b37bdc1cbf5747c4c04e00f0c29'
-  '671532978c3458052ff2b85bc1131a183a30bed28049aae5180b32b1d4d60d80'
-  '9c69051c8c67db0628646f745c2526aa678f06ecc08b1fa2662eb941acd12253'
-  '9d577cb9227a175d1cc6b606b1abbf3e6a460a9c976d6473dc10b69fc2e4b30c'
-  '90e19fd8df5c9ef40300f52e597381f58dcf3bce2e3063a457fe90d8c747e61f'
-  'd86d50d7af019c75bc96fc2f1ceee678990f70d762b691e1150720f00b01f775'
-  'b6bb287eaf36cc33251215f10825a3956240b703c1e98e2e6b924dd3ab38b33b'
-  'fe09502a0b228e990edcdd8e6181618840c13ff1a11befe58ef03459aa1edb64'
-  'c16624d9d91a50ee5b6b8e07077292ed06b74c9b5067ec0d4bb8d8fccd3d601f'
-  'b69f72a8283207ba2ee88146e39b243adf1eb7762f94dded0da28d2f2d315bd4'
-  '841d1d869d524fa818015a09fa5e118e1169d805b4728a41a186350f0959594c'
-)
+# Made by `make arch` from the working tree, so there is no fixed checksum
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
 
 build() {
-  cd "$srcdir"
-  make -B SRCDIR=. HOOKSDIR=. THIRDPARTY=.
+  cd "$srcdir/$pkgname-$pkgver"
+  make release
 }
 
 check() {
-  cd "$srcdir"
-  make test SRCDIR=. HOOKSDIR=. THIRDPARTY=.
+  cd "$srcdir/$pkgname-$pkgver"
+  # In a copy: the tests need a debug build
+  rm -rf ../check
+  cp -r . ../check
+  make -C ../check clean
+  make -C ../check test
 }
 
 package() {
-  install -Dm755 "$srcdir/envwalk" "$pkgdir/usr/bin/envwalk"
+  install -Dm755 "$srcdir/$pkgname-$pkgver/envwalk" "$pkgdir/usr/bin/envwalk"
 }
