@@ -162,6 +162,9 @@ int main(const int argc, const char **argv) {
     if (params->action == RUN || params->action == CHPWD)
         nob_minimal_log_level = NOB_ERROR;
 
+    if (params->action == ALLOW || params->action == DENY)
+        lock_config();
+
     parse_config();
 
     if (argc <= 2 && (params->action == ALLOW || params->action == DENY)) {

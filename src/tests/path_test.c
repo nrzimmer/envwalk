@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 
 #include <string.h>
 #include <unistd.h>
@@ -51,6 +52,28 @@ static void test_path_parts_single(void)
     nob_set_log_handler(nob_default_log_handler);
     ASSERT(p.count == 1);
     ASSERT_SV_EQ(p.parts[0], "foo");
+}
+
+static void test_path_parts_repeated_slashes(void)
+{
+    nob_set_log_handler(nob_null_log_handler);
+    Defer(String_Builder) sb = sb_of("//foo///bar//");
+    nob_set_log_handler(nob_default_log_handler);
+    ASSERT_STR_EQ(sb.data, "/foo/bar/");
+}
+
+static void test_path_symlink_resolved(void)
+{
+    char dir[] = "/tmp/envwalk_path_XXXXXX";
+    mkdtemp(dir);
+    char link[4096];
+    snprintf(link, sizeof(link), "%s_link", dir);
+    ASSERT(symlink(dir, link) == 0);
+    Defer(Path) direct = path_from_cstr(dir);
+    Defer(Path) linked = path_from_cstr(link);
+    ASSERT(path_eq(direct, linked));
+    unlink(link);
+    rmdir(dir);
 }
 
 static void test_path_normalize_dotdot(void)
@@ -189,6 +212,10 @@ void run_path_tests(void)
     test_path_parts_trailing_slash();
     SUITE("parts: single segment");
     test_path_parts_single();
+    SUITE("parts: repeated slashes");
+    test_path_parts_repeated_slashes();
+    SUITE("symlink resolved");
+    test_path_symlink_resolved();
     SUITE("normalize: dotdot");
     test_path_normalize_dotdot();
     SUITE("normalize: dot");

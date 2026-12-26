@@ -108,23 +108,35 @@ Path expand(const Path path) {
     UNREACHABLE("Should not have an empty Path part");
 }
 
-Path path_from_sv(String_View sv) {
-    bool is_absolute = sv.count > 0 && sv.data[0] == '/';
-    sv_chop_prefix(&sv, sv_from_cstr("/"));
-    sv_chop_suffix(&sv, sv_from_cstr("/"));
-
-    Path path = {0};
-    path.first_char = is_absolute ? '/' : (sv.count > 0 ? sv.data[0] : '\0');
-    path.type = PT_UNKNOWN;
-
-    String_View part = sv_chop_by_delim(&sv, '/');
-    while (part.count != 0) {
-        da_append(&path, string_from_sv(part));
-        part = sv_chop_by_delim(&sv, '/');
+static void append_parts(Path *path, String_View sv) {
+    while (sv.count > 0) {
+        const String_View part = sv_chop_by_delim(&sv, '/');
+        if (part.count > 0) // empty in "a//b" and at a leading or trailing slash
+            da_append(path, string_from_sv(part));
     }
-    Path expanded = expand(path);
-    expanded.type = get_path_type(expanded);
-    return normalize(expanded);
+}
+
+// The result is absolute, without "." and "..". If the path exists, symlinks are
+// resolved too, so that paths can be compared by their text.
+Path path_from_sv(String_View sv) {
+    Path path = {0};
+    path.first_char = sv.count > 0 ? sv.data[0] : '\0';
+    append_parts(&path, sv);
+    path = normalize(expand(path));
+    path.type = PT_UNKNOWN;
+    path.type = get_path_type(path);
+    if (path.type == PT_NOT_EXISTS)
+        return path;
+
+    Defer(String_Builder) sb = sb_from_path(path, true);
+    Defer(char) *real = realpath(sb.data, nullptr);
+    if (real == nullptr)
+        return path;
+
+    Path resolved = {.first_char = '/', .type = path.type};
+    append_parts(&resolved, sv_from_cstr(real));
+    Path_free(&path);
+    return resolved;
 }
 
 String_Builder sb_from_path_with_file(const Path path, const String_View file) {

@@ -4,6 +4,7 @@
 #include "nob.h"
 #include "path.h"
 
+void lock_config(void);
 void parse_config();
 void save_config();
 bool is_path_allowed(Path path);

@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 
 #include <string.h>
 #include <unistd.h>
@@ -403,6 +404,51 @@ static void test_config_deny_removes_only_target(void)
     config_teardown(orig, home);
 }
 
+static void test_config_deny_removes_duplicates(void)
+{
+    const char *orig = getenv("HOME");
+    char *home = config_setup("allowed=/tmp\nallowed=/usr\nallowed=/tmp/\n");
+    parse_config();
+    ASSERT(deny_c("/tmp") == 0);
+    ASSERT(!allowed_c("/tmp"));
+    config_reset_for_testing();
+    parse_config();
+    ASSERT(!allowed_c("/tmp"));
+    ASSERT(allowed_c("/usr"));
+    config_teardown(orig, home);
+}
+
+static void test_config_allow_rejects_line_break(void)
+{
+    const char *orig = getenv("HOME");
+    char *home = config_setup("");
+    parse_config();
+    char dir[4096];
+    snprintf(dir, sizeof(dir), "%s/a\nallowed=~", home);
+    ASSERT(mkdir(dir, 0755) == 0);
+    nob_set_log_handler(nob_null_log_handler);
+    ASSERT(allow_c(dir) == 1);
+    nob_set_log_handler(nob_default_log_handler);
+    config_teardown(orig, home);
+}
+
+static void test_config_save_keeps_symlink_and_mode(void)
+{
+    const char *orig = getenv("HOME");
+    char *home = config_setup(nullptr);
+    char target[4096], link[4096];
+    snprintf(target, sizeof(target), "%s/real", home);
+    snprintf(link, sizeof(link), "%s/.config/envwalk", home);
+    close(open(target, O_WRONLY | O_CREAT, 0600));
+    ASSERT(symlink(target, link) == 0);
+    parse_config();
+    ASSERT(allow_c("/tmp") == 0);
+    struct stat st;
+    ASSERT(lstat(link, &st) == 0 && S_ISLNK(st.st_mode));
+    ASSERT(stat(target, &st) == 0 && st.st_size > 0 && (st.st_mode & 0777) == 0600);
+    config_teardown(orig, home);
+}
+
 void run_config_tests(void)
 {
     printf("config:\n");
@@ -442,6 +488,12 @@ void run_config_tests(void)
     test_config_list_paths_empty();
     SUITE("deny removes only target");
     test_config_deny_removes_only_target();
+    SUITE("deny removes duplicates");
+    test_config_deny_removes_duplicates();
+    SUITE("allow rejects a line break");
+    test_config_allow_rejects_line_break();
+    SUITE("save keeps symlink and mode");
+    test_config_save_keeps_symlink_and_mode();
     SUITE("creates config file when missing");
     test_config_creates_file_when_missing();
     SUITE("creates config dir when missing");

@@ -220,6 +220,49 @@ static void test_run_fatal_when_config_uncreatable(void)
     free(home);
 }
 
+static void test_unreadable_config_is_kept(void)
+{
+    char *home = integration_setup("allowed=/tmp/\n");
+    char config_path[4096];
+    snprintf(config_path, sizeof(config_path), "%s/.config/envwalk", home);
+    if (geteuid() != 0) // root can read it anyway
+    {
+        chmod(config_path, 0200);
+        ASSERT(run_envwalk_exit("/tmp", home, "") != 0);
+        chmod(config_path, 0644);
+        struct stat st;
+        ASSERT(stat(config_path, &st) == 0 && st.st_size > 0);
+    }
+    free(home);
+}
+
+static void test_failed_save_keeps_config(void)
+{
+    char *home = integration_setup("allowed=/tmp/\n");
+    char cmd[4096];
+    snprintf(cmd, sizeof(cmd), "trap '' XFSZ; ulimit -f 0; HOME='%s' %s allow /usr", home, envwalk_bin);
+    char full[8192];
+    snprintf(full, sizeof(full), "(%s) >/dev/null 2>&1", cmd);
+    ASSERT(system(full) != 0);
+    snprintf(cmd, sizeof(cmd), "test \"$(cat '%s/.config/envwalk')\" = allowed=/tmp/", home);
+    ASSERT(system(cmd) == 0);
+    snprintf(cmd, sizeof(cmd), "test \"$(ls -A '%s/.config')\" = envwalk", home); // no leftovers
+    ASSERT(system(cmd) == 0);
+    free(home);
+}
+
+static void test_parallel_allow_keeps_all(void)
+{
+    char *home = integration_setup("");
+    char cmd[4096];
+    snprintf(cmd, sizeof(cmd),
+             "export HOME='%s'; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do "
+             "mkdir \"$HOME/$i\"; %s allow \"$HOME/$i\" 2>/dev/null & done; wait; "
+             "test $(wc -l < \"$HOME/.config/envwalk\") -eq 20", home, envwalk_bin);
+    ASSERT(system(cmd) == 0);
+    free(home);
+}
+
 // --- chpwd() tests ---
 
 static void test_chpwd_unsets_old_dir_vars(void)
@@ -410,6 +453,13 @@ void run_integration_tests(void)
     test_run_creates_missing_config();
     SUITE("fatal when config uncreatable");
     test_run_fatal_when_config_uncreatable();
+
+    SUITE("unreadable config is kept");
+    test_unreadable_config_is_kept();
+    SUITE("failed save keeps config");
+    test_failed_save_keeps_config();
+    SUITE("parallel allow keeps all");
+    test_parallel_allow_keeps_all();
 
     printf("integration (chpwd):\n");
     SUITE("unsets vars from old dir");
