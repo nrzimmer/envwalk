@@ -164,7 +164,7 @@ int main(const int argc, const char **argv) {
 
     parse_config();
 
-    if (params->text.count == 0 && (params->action == ALLOW || params->action == DENY)) {
+    if (argc <= 2 && (params->action == ALLOW || params->action == DENY)) {
         params->path = get_pwd();
     }
 

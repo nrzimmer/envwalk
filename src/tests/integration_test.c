@@ -353,6 +353,42 @@ static void test_hook_called_through_path_uses_full_path(const char *shell)
     free(home);
 }
 
+// --- allow/deny subcommand tests ---
+
+static void test_allow_deny_use_given_path(void)
+{
+    char *home = integration_setup("");
+    char dir[] = "/tmp/envwalk_itest_XXXXXX";
+    mkdtemp(dir);
+
+    char args[4096];
+    char expected[4096];
+    snprintf(expected, sizeof(expected), "- %s/\n", dir);
+
+    // Run from another directory, which must not be the one allowed.
+    snprintf(args, sizeof(args), "allow '%s'", dir);
+    ASSERT(run_envwalk_exit("/tmp", home, args) == 0);
+    char *out = run_envwalk("/tmp", home, "list 2>&1");
+    ASSERT(strstr(out, expected) != NULL);
+    ASSERT(strstr(out, "- /tmp/\n") == NULL);
+    free(out);
+
+    snprintf(args, sizeof(args), "deny '%s'", dir);
+    ASSERT(run_envwalk_exit("/tmp", home, args) == 0);
+    out = run_envwalk("/tmp", home, "list 2>&1");
+    ASSERT(strstr(out, expected) == NULL);
+    free(out);
+
+    // Without a path, the current directory is used.
+    ASSERT(run_envwalk_exit(dir, home, "allow") == 0);
+    out = run_envwalk("/tmp", home, "list 2>&1");
+    ASSERT(strstr(out, expected) != NULL);
+    free(out);
+
+    rmdir(dir);
+    free(home);
+}
+
 void run_integration_tests(void)
 {
     const char *bin = getenv("ENVWALK_BIN");
@@ -380,6 +416,10 @@ void run_integration_tests(void)
     test_chpwd_unsets_old_dir_vars();
     SUITE("shared var not unset");
     test_chpwd_no_unset_when_var_in_new_dir();
+
+    printf("integration (allow/deny):\n");
+    SUITE("allow and deny use the given path");
+    test_allow_deny_use_given_path();
 
     printf("integration (hook subcommand):\n");
     SUITE("hook zsh exits 0");
