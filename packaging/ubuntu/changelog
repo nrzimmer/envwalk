@@ -1,3 +1,14 @@
+envwalk (0.4-1) unstable; urgency=low
+
+  * build: fix the Arch and Fedora packages and the release script
+  * fix: treat .env values as text and restore previous variables
+  * fix: never lose the allowlist or allow the wrong folder
+  * fix: honour the path given to allow and deny
+  * fix: use the real executable path in the shell hooks
+  * docs: update README for Fedora packaging and test count
+
+ -- Natanael Rodrigo Zimmer <nrzimmer@gmail.com>  Sat, 26 Dec 2026 17:03:20 -0300
+
 envwalk (0.4-0) unstable; urgency=low
 
   * add Fedora RPM packaging

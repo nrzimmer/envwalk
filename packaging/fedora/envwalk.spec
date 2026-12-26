@@ -2,7 +2,7 @@
 
 Name:           envwalk
 Version:        0.4
-Release:        0%{?dist}
+Release:        1%{?dist}
 Summary:        Per-directory .env loader for zsh and bash
 
 License:        MIT
@@ -35,6 +35,14 @@ install -Dm755 envwalk %{buildroot}%{_bindir}/%{name}
 %{_bindir}/%{name}
 
 %changelog
+* Sat Dec 26 2026 Natanael Rodrigo Zimmer <nrzimmer@gmail.com> - 0.4-1
+- build: fix the Arch and Fedora packages and the release script
+- fix: treat .env values as text and restore previous variables
+- fix: never lose the allowlist or allow the wrong folder
+- fix: honour the path given to allow and deny
+- fix: use the real executable path in the shell hooks
+- docs: update README for Fedora packaging and test count
+
 * Wed Jun 24 2026 Natanael Rodrigo Zimmer <nrzimmer@gmail.com> - 0.4-0
 - add Fedora RPM packaging
 - make memory-safe and run tests under sanitizers
