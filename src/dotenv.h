@@ -19,6 +19,8 @@ typedef struct {
     StringList backings;
 } Variables;
 
+// Whether `key` can be the name of a shell variable.
+bool is_valid_key(String_View key);
 bool parse_dotenv(Variables *variables, Path folder);
 void Variables_free(Variables *variables);
 

@@ -97,7 +97,7 @@ static void test_run_exports_allowed_dir(void)
     write_file(config_path, config_content);
 
     char *out = run_envwalk(dir, home, "");
-    ASSERT(strstr(out, "export MYKEY=\"myvalue\"") != NULL);
+    ASSERT(strstr(out, "export MYKEY='myvalue'") != NULL);
 
     free(out);
     rmdir(dir);
@@ -156,7 +156,7 @@ static void test_run_parent_dir_vars_loaded(void)
     write_file(config_path, config_content);
 
     char *out = run_envwalk(child, home, "");
-    ASSERT(strstr(out, "export PARENT_KEY=\"parentval\"") != NULL);
+    ASSERT(strstr(out, "export PARENT_KEY='parentval'") != NULL);
 
     free(out);
     rmdir(child);
@@ -287,7 +287,11 @@ static void test_chpwd_unsets_old_dir_vars(void)
     // cd from dir_a to dir_b — OLD_VAR should be unset
     char args[4096];
     snprintf(args, sizeof(args), "cd '%s'", dir_a);
+    setenv("ENVWALK_STATE", "OLD_VAR:KEPT=6f6c64", 1); // KEPT was "old" before
     char *out = run_envwalk(dir_b, home, args);
+    unsetenv("ENVWALK_STATE");
+    ASSERT(strstr(out, "export KEPT='old'") != NULL);
+    ASSERT(strstr(out, "unset ENVWALK_STATE") != NULL);
     ASSERT(strstr(out, "unset OLD_VAR") != NULL);
 
     free(out);
@@ -325,7 +329,7 @@ static void test_chpwd_no_unset_when_var_in_new_dir(void)
     snprintf(args, sizeof(args), "cd '%s'", dir_a);
     char *out = run_envwalk(dir_b, home, args);
     ASSERT(strstr(out, "unset SHARED_VAR") == NULL);
-    ASSERT(strstr(out, "export SHARED_VAR=\"bval\"") != NULL);
+    ASSERT(strstr(out, "export SHARED_VAR='bval'") != NULL);
 
     free(out);
     rmdir(dir_a);
@@ -387,12 +391,20 @@ static void test_hook_called_through_path_uses_full_path(const char *shell)
     ASSERT(pclose(f) == 0);
 
     char expected[4200];
-    snprintf(expected, sizeof(expected), "$(%s)", bin);
-    ASSERT(strstr(out, expected) != NULL);
-    snprintf(expected, sizeof(expected), "$(%s cd ", bin);
+    snprintf(expected, sizeof(expected), "$('%s')", bin);
     ASSERT(strstr(out, expected) != NULL);
     ASSERT(strstr(out, "WARNING") == NULL);
     free(bin);
+    free(home);
+}
+
+static void test_run_root_dotenv(void)
+{
+    // "/" has no name to remove, so it is easy to leave out of the search. There is no
+    // /.env to load here; being allowed must at least not be an error.
+    char *home = integration_setup("allowed=/\n");
+    ASSERT(run_envwalk_exit("/", home, "") == 0);
+    ASSERT(run_envwalk_exit("/tmp", home, "") == 0);
     free(home);
 }
 
@@ -454,6 +466,8 @@ void run_integration_tests(void)
     SUITE("fatal when config uncreatable");
     test_run_fatal_when_config_uncreatable();
 
+    SUITE("root allowed");
+    test_run_root_dotenv();
     SUITE("unreadable config is kept");
     test_unreadable_config_is_kept();
     SUITE("failed save keeps config");

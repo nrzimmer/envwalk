@@ -54,10 +54,7 @@ Params *parse_params(const int argc, const char **argv) {
         } else {
             sb_append_null(&sb);
             sb.count--;
-            String_View sv = nob_sv_from_parts(sb.data, sb.count);
-            sv_chop_prefix(&sv, sv_from_cstr("\""));
-            sv_chop_suffix(&sv, sv_from_cstr("\""));
-            params->path = path_from_sv(sv);
+            params->path = path_from_sv(sb_to_sv(sb));
         }
     }
     return params;

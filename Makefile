@@ -79,6 +79,7 @@ test: $(TARGET) $(HOOKS_OBJ)
 	ENVWALK_BIN=$(CURDIR)/$(TARGET) ASAN_OPTIONS=detect_leaks=1 \
 	  UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
 	  ./test_runner; status=$$?; rm -f test_runner; exit $$status
+	$(TESTSDIR)/shell_test.sh ./$(TARGET)
 
 $(OBJDIR)/test_%.o: $(SRCDIR)/%.c | $(OBJDIR)
 	$(CC) $(CFLAGS) -DTESTING -MMD -MP -c $< -o $@
@@ -99,6 +100,7 @@ ARCH_STAGE = \
 	src/dotenv.c src/dotenv.h \
 	src/path.c src/path.h \
 	src/string_utils.c src/string_utils.h \
+	src/state.c src/state.h \
 	src/envwalk.c \
 	src/stack_trace.c src/stack_trace.h \
 	src/third-party/nob.h \

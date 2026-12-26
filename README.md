@@ -5,7 +5,7 @@ envwalk is a simple environment manager for your shell. It automatically loads `
 ## Features
 
 - Automatically loads `.env` files from the current directory and its parents
-- Unsets variables when you leave a directory
+- Restores the previous variables when you leave a directory
 - Per-directory allowlist — only directories you explicitly allow are loaded
 - `~` in values is expanded to `$HOME`
 - Supports zsh and bash
@@ -68,22 +68,29 @@ eval "$(envwalk hook bash)"
 
 ```sh
 KEY=value
-QUOTED="hello world"
-PATH_VAR=~/projects    # ~ is expanded to $HOME
-# lines starting with # or // are ignored
+export OTHER=value         # "export" is optional
+QUOTED="hello world"       # may span several lines; \" \\ \$ \` are unescaped
+PATH_VAR=~/projects        # a leading ~ or ~/ is expanded to $HOME
+# lines starting with # or // are ignored, and so is a # after a space
 # duplicate keys are ignored (first wins)
 ```
 
+Values are plain text. Nothing in them is run or expanded by the shell: `$VAR`, `$(command)` and backticks are kept as they are. This also means that `PATH=~/bin:$PATH` does not work.
+
+Lines with an invalid variable name or unclosed quotes are reported and ignored.
+
 ## How it works
 
-On every command, envwalk traverses from the current directory up to the root, loading `.env` files from all allowed directories it finds. When you change directory, variables that belonged to directories you've left are automatically unset.
+On every command, envwalk traverses from the current directory up to the root, loading `.env` files from all allowed directories it finds. The closest directory wins.
+
+Variables that are no longer defined there, because you left the directory, denied it or edited its `.env`, get the value they had before envwalk set them, or are unset if they had none. The names and previous values are kept in the exported variable `ENVWALK_STATE`.
 
 ## Development
 
 ```sh
 make               # debug build
 make release       # optimized build
-make test            # run tests (235 tests across dotenv, path, config, cli, hooks)
+make test            # run tests (unit tests, and the hooks in real bash and zsh sessions)
 make clean           # remove build artifacts
 make arch            # build Arch Linux package
 make arch-install    # build and install Arch Linux package

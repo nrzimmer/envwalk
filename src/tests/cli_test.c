@@ -91,12 +91,14 @@ static void test_parse_params_actions_case_insensitive(void)
 
 static void test_parse_params_quoted_path(void)
 {
-    // Surrounding quotes are stripped before path expansion
-    const char *argv[] = {"envwalk", "allow", "\"/tmp\""};
+    // The shell already removed its quotes: any left are part of the name
+    const char *argv[] = {"envwalk", "allow", "/\"tmp\""};
+    nob_set_log_handler(nob_null_log_handler);
     Defer(Params) *p = parse_params(3, argv);
+    nob_set_log_handler(nob_default_log_handler);
     ASSERT(p->action == ALLOW);
-    Defer(String_Builder) sb = sb_from_path(p->path, true);
-    ASSERT_STR_EQ(sb.data, "/tmp/");
+    ASSERT(p->path.count == 1);
+    ASSERT_SV_EQ(p->path.parts[0], "\"tmp\"");
 }
 
 static void test_parse_params_hook_multi_arg(void)

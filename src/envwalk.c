@@ -16,128 +16,58 @@
 #include "dotenv.h"
 #include "cli.h"
 #include "stack_trace.h"
+#include "state.h"
 
-static int run(StringList *unsets) {
+// Prints the shell commands that load the .env files of the current directory and its
+// parents, and unload what was loaded elsewhere.
+static int run(void) {
     Defer(Path) pwd = get_pwd();
-    const size_t pwd_count = pwd.count;
     Defer(Variables) dot_env = {0};
     int rc = 0;
-    while (pwd.count > 0) {
-        if (is_path_allowed(pwd)) {
-            if (!parse_dotenv(&dot_env, pwd)) {
-                Defer(String_Builder) sb = sb_from_path(pwd, true);
-                nob_log(NOB_ERROR, "Failed to parse .env file at %s", sb.data);
-                rc = 1;
-                break;
-            }
+    while (true) {
+        if (is_path_allowed(pwd) && !parse_dotenv(&dot_env, pwd)) {
+            // Go on with the others: one bad file must not keep old variables loaded.
+            Defer(String_Builder) sb = sb_from_path(pwd, true);
+            nob_log(NOB_ERROR, "Failed to load the .env file at %s", sb.data);
+            rc = 1;
         }
-        --pwd.count;
-    }
-    pwd.count = pwd_count;
-    if (rc != 0)
-        return rc;
-
-    if (unsets != nullptr) {
-        for (size_t i = 0; i < unsets->count; ++i) {
-            bool found = false;
-            for (size_t j = 0; j < dot_env.count; ++j) {
-                if (strncmp(unsets->items[i], dot_env.items[j].key.data, dot_env.items[j].key.count) == 0) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                printf("unset %s\n", unsets->items[i]);
-            }
-        }
-    }
-
-    for (size_t i = 0; i < dot_env.count; ++i) {
-        const String_View value = dot_env.items[i].value;
-        if (value.count > 0 && value.data[0] == '~') {
-            Defer(Path) path = path_from_sv(value);
-            Defer(String_Builder) sb = sb_from_path(path, true);
-            printf("export "SV_Fmt"=\"%s\"\n", SV_Arg(dot_env.items[i].key), sb.data);
-        } else {
-            Defer(char) *value_str = strndup(value.data, value.count);
-            printf("export "SV_Fmt"=\"%s\"\n", SV_Arg(dot_env.items[i].key), value_str);
-        }
-    }
-
-    return 0;
-}
-
-int chpwd(Path old_path) {
-    // First we need to traverse the old_path back until we find a common folder with the current path
-    // If there is an allowed folder in each partial path, we need to unset the variables on that folder env
-
-    Defer(Path) pwd = get_pwd();
-
-    const size_t max = old_path.count < pwd.count ? old_path.count : pwd.count;
-    size_t same = 0;
-    for (size_t i = 0; i < max; ++i) {
-        if (nob_sv_eq(old_path.items[i], pwd.items[i])) {
-            same = i + 1;
-        } else {
+        if (pwd.count == 0) // the root itself was the last one
             break;
-        }
+        free((void *) pwd.items[--pwd.count].data);
+        pwd.type = PT_UNKNOWN; // the parent exists even if this directory was removed
     }
 
-    StringList *unset = calloc(1, sizeof(StringList));
-
-    const size_t old_count = old_path.count;
-    while (old_path.count > same) {
-        if (is_path_allowed(old_path)) {
-            Defer(Variables) dot_env = {0};
-            if (parse_dotenv(&dot_env, old_path)) {
-                for (size_t j = 0; j < dot_env.count; ++j) {
-                    da_append(unset, strndup(dot_env.items[j].key.data, dot_env.items[j].key.count));
-                }
-            }
-        }
-        --old_path.count;
-    }
-    old_path.count = old_count;
-
-    // Now we run normally to set all the variables in current path
-    // This may be unnecessary because it will be run before the next command too
-    const int rc = run(unset);
-
-    for (size_t i = 0; i < unset->count; ++i)
-        free(unset->items[i]);
-    da_free(*unset);
-    free(unset);
+    print_changes(stdout, &dot_env);
     return rc;
 }
 
 extern const char _binary_hook_zsh_start[];
 extern const char _binary_hook_zsh_end[];
 
-static void hook_zsh(const Path bin) {
-    const size_t size = _binary_hook_zsh_end - _binary_hook_zsh_start;
-    Defer(char) *format = strndup(_binary_hook_zsh_start, size);
-    Defer(String_Builder) sb = sb_from_path(bin, true);
-    printf(format, sb.data, sb.data);
+// The hook scripts are printf formats that take the quoted path of this executable.
+static void print_hook(const char *start, const char *end, const char *bin) {
+    Defer(char) *format = strndup(start, end - start);
+    char *quoted = nullptr;
+    size_t size = 0;
+    FILE *out = open_memstream(&quoted, &size);
+    NOB_ASSERT(out != nullptr);
+    print_quoted(out, sv_from_cstr(bin));
+    fclose(out);
+    printf(format, quoted);
+    free(quoted);
 }
 
 extern const char _binary_hook_bash_start[];
 extern const char _binary_hook_bash_end[];
 
-static void hook_bash(const Path bin) {
-    const size_t size = _binary_hook_bash_end - _binary_hook_bash_start;
-    Defer(char) *format = strndup(_binary_hook_bash_start, size);
-    Defer(String_Builder) sb = sb_from_path(bin, true);
-    printf(format, sb.data, sb.data);
-}
-
-int hook(const Path bin, const String_View str) {
+static int hook(const char *bin, const String_View str) {
     const Shell shell = parse_shell(str);
     switch (shell) {
         case ZSH:
-            hook_zsh(bin);
+            print_hook(_binary_hook_zsh_start, _binary_hook_zsh_end, bin);
             return 0;
         case BASH:
-            hook_bash(bin);
+            print_hook(_binary_hook_bash_start, _binary_hook_bash_end, bin);
             return 0;
         default:
             fprintf(stderr, "Unsupported shell: "SV_Fmt"\n", SV_Arg(str));
@@ -165,7 +95,8 @@ int main(const int argc, const char **argv) {
     if (params->action == ALLOW || params->action == DENY)
         lock_config();
 
-    parse_config();
+    if (params->action != HOOK) // runs at every shell start and needs nothing from it
+        parse_config();
 
     if (argc <= 2 && (params->action == ALLOW || params->action == DENY)) {
         params->path = get_pwd();
@@ -183,15 +114,12 @@ int main(const int argc, const char **argv) {
             rc = list_paths();
             break;
         case RUN:
-            rc = run(nullptr);
-            break;
-        case CHPWD:
-            rc = chpwd(params->path);
+        case CHPWD: // printed by the hooks of older versions, which run it with the old path
+            rc = run();
             break;
         case HOOK: {
             Defer(char) *exe = get_exe_path(argv[0]);
-            Defer(Path) bin = path_from_cstr(exe);
-            rc = hook(bin, params->text);
+            rc = hook(exe, params->text);
             break;
         }
         case HELP:
